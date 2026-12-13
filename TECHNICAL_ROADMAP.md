@@ -1,18 +1,43 @@
-# Technical roadmap
+# Technical Roadmap – LinkCable iOS
 
-## Implemented in this starter
-- SwiftUI tab shell for library, Link, and settings.
-- Multi-file document picker for `.nds`, `.gba`, `.gbc`, and `.gb` files.
-- Local ROM file copy, collision-safe filenames, JSON library metadata, and swipe-to-delete.
+## Bereits umgesetzt (0.2.0)
 
-## Next engineering stages
-1. Inspect the Android APK and identify exact DS/GBA core projects, versions, licenses, and JNI-to-core call paths.
-2. Rebuild or port each core for iOS; Android `.so` binaries cannot be linked into an iOS app.
-3. Implement a Swift emulator adapter for frame/audio output, input, ROM loading, saves, save states, and core options.
-4. Add archive extraction and robust game metadata/artwork after the direct ROM import is tested.
-5. Reconstruct the LinkCable backend/protocol from documented app behavior and code; implement authentication, friend discovery, and transport only after the protocol is understood.
-6. Test performance and JIT requirements on the target iPhone/iOS version. Do not promise full DS performance before real-device tests.
-7. Add signing and SideStore installation workflow after the unsigned build is verified.
+- SwiftUI-Tab-Shell (Bibliothek, Link, Einstellungen)
+- Multi-File Document Picker für `.nds` / `.gba` / `.gbc` / `.gb`
+- Lokale ROM-Kopie, kollisionssichere Dateinamen, JSON-Metadaten
+- Swipe-to-Delete
+- project.yml (XcodeGen) mit korrektem `Sources/`-Pfad
+- GitHub Actions: unsigned IPA-Build auf macos-14
 
-## Evidence boundary
-The Android JNI export names show native entry points but do not by themselves prove the emulator core's source, license, protocol, or iOS compatibility. No emulator core is bundled in this starter.
+## Nächste Stufen
+
+### 1. Stabilität & Build
+- [x] Projektstruktur korrigieren
+- [x] Cloud-Build-Workflow
+- [ ] Ersten erfolgreichen unsigned IPA-Build verifizieren
+- [ ] Signing-Workflow für SideStore dokumentieren (Apple-ID, Zertifikat)
+
+### 2. Emulator-Kerne
+- Android nutzt DeSmuME (DS) und mGBA (GBA). Die `.so`-Dateien sind unbrauchbar für iOS.
+- Prüfen, ob offizielle/community iOS-Ports oder buildbare Sources existieren.
+- Falls ja: arm64-Build, Swift-Bridging, Frame-/Audio-/Input-Adapter.
+- Falls nein: ehrliche Alternative (z. B. WebView der Website + native Hülle) dokumentieren.
+- Performance-Test auf iPhone 16 / aktuelle iOS-Version. DS ohne JIT ist kritisch.
+
+### 3. Spielstände & UX
+- Save-States und Battery-Saves
+- Optional ZIP-Entpacken
+- Artwork / bessere Metadaten (später)
+
+### 4. LinkCable / Multiplayer
+- Protokoll und Backend von LinkCable sind nicht öffentlich dokumentiert.
+- Reverse-Engineering oder offizielle Kooperation nötig.
+- Bis dahin: Link-Tab verweist auf https://linkcable.app
+
+### 5. Grenzen (ehrlich)
+- Kein Mac vorhanden → alles über Cloud-Build + SideStore.
+- Kostenlose GitHub-macOS-Runner sind limitiert; große C++-Emulator-Builds können fehlschlagen oder sehr lange dauern.
+- Vollständige 1:1-Nachbildung der Android-App inkl. Netplay ist ein großes Projekt, kein Wochenend-Task.
+
+## Evidenz-Grenze
+JNI-Namen aus der APK zeigen nur Einstiegspunkte. Sie beweisen weder den genauen Core-Stand, die Lizenz noch die iOS-Kompatibilität. In diesem Starter sind **keine** Emulator-Kerne enthalten.
