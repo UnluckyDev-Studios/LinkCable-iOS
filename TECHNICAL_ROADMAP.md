@@ -1,47 +1,44 @@
 # Technical Roadmap – LinkCable iOS
 
-## Bereits umgesetzt
+## License decision (2026-12-13)
+
+**Project license: AGPL-3.0**
+
+Reason: keep the door open to integrate Delta / MelonDSDeltaCore / GBADeltaCore, which are AGPL. The entire application is treated as AGPL; distributed binaries require corresponding source.
+
+## Implemented
 
 ### 0.2.0
-- SwiftUI-Tab-Shell, lokale Spielebibliothek, ROM-Import
-- project.yml + GitHub Actions (unsigned IPA)
+- SwiftUI shell, local library, ROM import, XcodeGen, Actions IPA
 
-### 0.3.0
-- Link-Tab: eingebettete WKWebView von https://linkcable.app
-- Spiel-Detailblatt in der Bibliothek
+### 0.3.x
+- Link tab: WKWebView → linkcable.app
+- Game detail + jump to Link tab
+- AGPL-3.0 LICENSE
 
-## Emulator-Recherche (Stand 2026-12-13)
+## Emulator path (AGPL-aligned)
 
-### GBA / GB / GBC
-| Core | Lizenz | iOS-Stand | Eignung für uns |
-|------|--------|-----------|-----------------|
-| **mGBA** | MPL-2.0 | Kein offizielles iOS-App-Binary; Core ist portierbar (CMake, Metal laut Dev-Docs). Wird in anderen Apps (z. B. Retropa) genutzt. | Beste technische Wahl. Core aus Source bauen + Swift-Bridge nötig. |
-| VBA-M | GPL | In Delta als GBA-Core | GPL-Infektion der gesamten App; für private Nutzung ok, aber Copyleft streng. |
-| Provenance Core-VisualBoyAdvance | diverse | Open Source Frontend | Schwer als isolierte Library zu übernehmen. |
+### Preferred long-term stack
+1. **DeltaCore** (middleware) + **MelonDSDeltaCore** (DS) – AGPL, already runs on iOS in Delta
+2. **GBADeltaCore** or mGBA (MPL) for GBA – if mGBA is used, MPL file-level obligations still apply to those files
 
-### Nintendo DS
-| Core | Lizenz | iOS-Stand | Eignung |
-|------|--------|-----------|---------|
-| **melonDS** | GPLv3 | Läuft in Delta (MelonDSDeltaCore); experimentelle Forks existieren | Performance ohne JIT auf iOS anspruchsvoll; Integration sehr aufwendig. |
-| DeSmuME | GPLv2 | Alter Port nds4ios (veraltet) | Nicht empfohlen. |
-| LinkCable Android | DeSmuME + eigene Patches | Nur Android `.so` | Nicht übertragbar. |
+### Why not “copy Delta into the app” in one step
+- MelonDSDeltaCore depends on DeltaCore APIs, skins, mappings, and a large C++/ObjC++ tree
+- Build is CocoaPods + submodules + Xcode; fragile on pure CI without a Mac for debugging
+- Expected effort: many weeks, not a single PR
 
-### Fazit
-- **Kein fertiges „Drop-in“ XCFramework** für mGBA/melonDS, das wir ohne Mac und ohne längere CI-Arbeit einbinden können.
-- Vollständige Integration bedeutet: Core als Submodule, iOS-Toolchain in Actions, Audio/Video/Input-Adapter, Save-States, Touch-Controls.
-- Das ist ein **Mehrwochen-Projekt**, kein einzelner Build-Schritt.
-- Bis dahin: Website im Link-Tab ist der funktionierende Multiplayer-Weg; die Bibliothek speichert ROMs für später.
+### Phased plan under AGPL
+1. [x] Declare AGPL-3.0
+2. [ ] Document exact Delta submodule versions and build steps
+3. [ ] Experimental Actions job: checkout MelonDSDeltaCore + DeltaCore (compile-only, may fail)
+4. [ ] Minimal host that starts one .nds via MelonDSDeltaCore (no full Delta UI)
+5. [ ] Wire our library “Play” button to that host
+6. [ ] GBA core; saves; optional LinkCable protocol work
 
-## Nächste Stufen (priorisiert)
+## Hybrid (current product)
+Until native cores ship: play multiplayer via Link tab (official site); store ROMs locally in this app; use Delta separately for offline native emulation if desired.
 
-1. [x] Recherche dokumentieren
-2. [ ] UX: „Spielen“-Hinweis + schneller Sprung zum Link-Tab
-3. [ ] Optional: EmulatorBridge-Protokoll + Platzhalter-GBA-View (ohne Core)
-4. [ ] mGBA als Git-Submodule + erster CMake-iOS-Versuch in Actions (separater Job, darf failen)
-5. [ ] Swift-Bridge + Frame-Callback, wenn der Core-Build stabil ist
-6. [ ] Touch-Controls, Saves, dann DS
-
-## Grenzen (ehrlich)
-- Nur iPhone + SideStore + kostenlose macOS-Minutes → Debugging von C++-Cores ist mühsam.
-- LinkCable-Serverprotokoll ist nicht öffentlich; echte Kompatibilität mit dem Android-Netplay braucht Reverse Engineering oder Kooperation.
-- Private Nutzung: GPL/MPL-Cores sind erlaubt, Source der eigenen Änderungen muss bei Verbreitung offengelegt werden (MPL file-based, GPL stärker).
+## Constraints
+- iPhone-only workflow (SideStore + GitHub Actions)
+- No shipping of ROMs/BIOS
+- AGPL source disclosure when distributing IPAs or network services
