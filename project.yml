@@ -43,9 +43,9 @@ targets:
         PRODUCT_NAME: LinkCable
         INFOPLIST_KEY_CFBundleDisplayName: LinkCable
         INFOPLIST_KEY_NSDocumentsFolderUsageDescription: "LinkCable speichert ROMs und Spielstände lokal."
+        INFOPLIST_KEY_NSMicrophoneUsageDescription: "Einige DS-Spiele nutzen das Mikrofon (z. B. Blasen oder Sprechen)."
         INFOPLIST_KEY_UIFileSharingEnabled: YES
         INFOPLIST_KEY_LSSupportsOpeningDocumentsInPlace: YES
         INFOPLIST_KEY_UIStatusBarHidden: YES
         SUPPORTS_MACCATALYST: NO
         TARGETED_DEVICE_FAMILY: "1"
-        OTHER_SWIFT_FLAGS: "$(inherited)"
