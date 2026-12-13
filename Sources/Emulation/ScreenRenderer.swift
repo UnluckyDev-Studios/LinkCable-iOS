@@ -1,44 +1,90 @@
 import Metal
 import MetalKit
-import CoreGraphics
 
-/// Uploads melonDS BGRA frames (256×384, dual screen) and draws one half per view.
+/// Uploads melonDS BGRA frames (256×384) and draws one half per view.
 final class ScreenRenderer: NSObject {
-    let device: MTLDevice
-    let commandQueue: MTLCommandQueue
-    let pipeline: MTLRenderPipelineState
-    let sampler: MTLSamplerState
-    private(set) var frame: MTLTexture
+    let device: MTLDevice?
+    let commandQueue: MTLCommandQueue?
+    let pipeline: MTLRenderPipelineState?
+    let sampler: MTLSamplerState?
+    let frameTexture: MTLTexture?
+    private let lock = NSLock()
 
-    override init() {
+    static func placeholder() -> ScreenRenderer {
+        ScreenRenderer(allowMetal: false)
+    }
+
+    convenience override init() {
+        self.init(allowMetal: true)
+    }
+
+    init(allowMetal: Bool) {
+        if !allowMetal {
+            device = nil
+            commandQueue = nil
+            pipeline = nil
+            sampler = nil
+            frameTexture = nil
+            super.init()
+            return
+        }
+
         guard let device = MTLCreateSystemDefaultDevice(),
               let commandQueue = device.makeCommandQueue()
-        else { fatalError("Metal is required for DS rendering") }
+        else {
+            self.device = nil
+            self.commandQueue = nil
+            self.pipeline = nil
+            self.sampler = nil
+            self.frameTexture = nil
+            super.init()
+            return
+        }
+
         self.device = device
         self.commandQueue = commandQueue
 
-        let library = try! device.makeLibrary(source: Self.shaderSource, options: nil)
-        let desc = MTLRenderPipelineDescriptor()
-        desc.vertexFunction = library.makeFunction(name: "screenVertex")
-        desc.fragmentFunction = library.makeFunction(name: "screenFragment")
-        desc.colorAttachments[0].pixelFormat = .bgra8Unorm
-        pipeline = try! device.makeRenderPipelineState(descriptor: desc)
+        var pipelineState: MTLRenderPipelineState?
+        var samplerState: MTLSamplerState?
+        var texture: MTLTexture?
 
-        let samplerDesc = MTLSamplerDescriptor()
-        samplerDesc.minFilter = .nearest
-        samplerDesc.magFilter = .nearest
-        sampler = device.makeSamplerState(descriptor: samplerDesc)!
+        do {
+            let library = try device.makeLibrary(source: Self.shaderSource, options: nil)
+            let desc = MTLRenderPipelineDescriptor()
+            desc.vertexFunction = library.makeFunction(name: "screenVertex")
+            desc.fragmentFunction = library.makeFunction(name: "screenFragment")
+            desc.colorAttachments[0].pixelFormat = .bgra8Unorm
+            pipelineState = try device.makeRenderPipelineState(descriptor: desc)
 
-        let texDesc = MTLTextureDescriptor.texture2DDescriptor(
-            pixelFormat: .bgra8Unorm, width: 256, height: 384, mipmapped: false
-        )
-        texDesc.usage = [.shaderRead]
-        frame = device.makeTexture(descriptor: texDesc)!
+            let samplerDesc = MTLSamplerDescriptor()
+            samplerDesc.minFilter = .nearest
+            samplerDesc.magFilter = .nearest
+            samplerState = device.makeSamplerState(descriptor: samplerDesc)
+
+            let texDesc = MTLTextureDescriptor.texture2DDescriptor(
+                pixelFormat: .bgra8Unorm, width: 256, height: 384, mipmapped: false
+            )
+            texDesc.usage = [.shaderRead]
+            texDesc.storageMode = .shared
+            texture = device.makeTexture(descriptor: texDesc)
+        } catch {
+            NSLog("ScreenRenderer: \(error)")
+        }
+
+        self.pipeline = pipelineState
+        self.sampler = samplerState
+        self.frameTexture = texture
         super.init()
     }
 
-    func upload(_ pixels: UnsafeRawPointer) {
-        frame.replace(
+    var isReady: Bool { device != nil && pipeline != nil && frameTexture != nil }
+
+    /// Safe to call from the emulation thread.
+    func upload(_ pixels: UnsafeMutablePointer<UInt8>) {
+        lock.lock()
+        defer { lock.unlock() }
+        guard let frameTexture else { return }
+        frameTexture.replace(
             region: MTLRegionMake2D(0, 0, 256, 384),
             mipmapLevel: 0,
             withBytes: pixels,
@@ -65,17 +111,21 @@ final class ScreenRenderer: NSObject {
 }
 
 final class ScreenMTKView: MTKView, MTKViewDelegate {
-    let renderer: ScreenRenderer
+    private let renderer: ScreenRenderer
     var screenIndex: Float
+    private var screenIndexStorage: Float = 0
 
     init(renderer: ScreenRenderer, screenIndex: Float) {
         self.renderer = renderer
         self.screenIndex = screenIndex
+        self.screenIndexStorage = screenIndex
         super.init(frame: .zero, device: renderer.device)
         framebufferOnly = true
         colorPixelFormat = .bgra8Unorm
         clearColor = MTLClearColor(red: 0, green: 0, blue: 0, alpha: 1)
         preferredFramesPerSecond = 60
+        isPaused = false
+        enableSetNeedsDisplay = false
         delegate = self
     }
 
@@ -84,16 +134,22 @@ final class ScreenMTKView: MTKView, MTKViewDelegate {
     func mtkView(_ view: MTKView, drawableSizeWillChange size: CGSize) {}
 
     func draw(in view: MTKView) {
-        guard let passDescriptor = currentRenderPassDescriptor,
+        guard let pipeline = renderer.pipeline,
+              let commandQueue = renderer.commandQueue,
+              let passDescriptor = currentRenderPassDescriptor,
               let drawable = currentDrawable,
-              let commandBuffer = renderer.commandQueue.makeCommandBuffer(),
+              let commandBuffer = commandQueue.makeCommandBuffer(),
               let encoder = commandBuffer.makeRenderCommandEncoder(descriptor: passDescriptor)
         else { return }
-        encoder.setRenderPipelineState(renderer.pipeline)
-        encoder.setVertexBytes(&screenIndex, length: MemoryLayout<Float>.size, index: 0)
-        encoder.setFragmentTexture(renderer.frame, index: 0)
-        encoder.setFragmentSamplerState(renderer.sampler, index: 0)
-        encoder.drawPrimitives(type: .triangleStrip, vertexStart: 0, vertexCount: 4)
+
+        screenIndexStorage = screenIndex
+        encoder.setRenderPipelineState(pipeline)
+        encoder.setVertexBytes(&screenIndexStorage, length: MemoryLayout<Float>.size, index: 0)
+        if let frame = renderer.frameTexture, let sampler = renderer.sampler {
+            encoder.setFragmentTexture(frame, index: 0)
+            encoder.setFragmentSamplerState(sampler, index: 0)
+            encoder.drawPrimitives(type: .triangleStrip, vertexStart: 0, vertexCount: 4)
+        }
         encoder.endEncoding()
         commandBuffer.present(drawable)
         commandBuffer.commit()
