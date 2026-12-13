@@ -31,6 +31,9 @@ struct RootView: View {
                 }
         }
         .tint(Color.cyan)
+        .onReceive(NotificationCenter.default.publisher(for: .switchToLinkTab)) { _ in
+            tab = .link
+        }
     }
 }
 
@@ -252,11 +255,33 @@ private struct GameDetailSheet: View {
                     .clipShape(RoundedRectangle(cornerRadius: 12))
                     .padding(.horizontal)
 
-                    Text("Native Emulator-Kerne (DS / GBA) sind noch nicht integriert. Bis dahin kannst du über den Link-Tab die offizielle Website nutzen.")
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
-                        .multilineTextAlignment(.center)
-                        .padding(.horizontal, 28)
+                    VStack(spacing: 12) {
+                        Text("Native Emulatoren sind noch nicht eingebaut. Für Multiplayer und Spielen über die offizielle Website:")
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
+                            .multilineTextAlignment(.center)
+
+                        Button {
+                            dismiss()
+                            DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
+                                NotificationCenter.default.post(name: .switchToLinkTab, object: nil)
+                            }
+                        } label: {
+                            Label("Link-Tab öffnen", systemImage: "point.3.connected.trianglepath.dotted")
+                                .font(.headline)
+                                .frame(maxWidth: .infinity)
+                                .padding(.vertical, 12)
+                                .background(Color.cyan.opacity(0.25))
+                                .clipShape(RoundedRectangle(cornerRadius: 12))
+                        }
+                        .buttonStyle(.plain)
+
+                        Text("GBA: mGBA (MPL-2.0) ist der geplante Core.\nDS: melonDS – deutlich aufwendiger.")
+                            .font(.caption2)
+                            .foregroundStyle(.secondary)
+                            .multilineTextAlignment(.center)
+                    }
+                    .padding(.horizontal, 28)
 
                     Spacer()
                 }
@@ -338,6 +363,7 @@ private struct LinkHubView: View {
 
 extension Notification.Name {
     static let linkWebGoBack = Notification.Name("linkWebGoBack")
+    static let switchToLinkTab = Notification.Name("switchToLinkTab")
 }
 
 private struct LinkWebView: UIViewRepresentable {
