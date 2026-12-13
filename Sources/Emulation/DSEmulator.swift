@@ -39,14 +39,14 @@ final class DSEmulator: ObservableObject {
     let screenRenderer: ScreenRenderer
 
     private var core: EmulatorCore?
-    private let bridge: MelonDSEmulatorBridge
+    /// Protocol-facing bridge (activateInput / resetInputs live here, not on the ObjC class alone).
+    private var bridge: EmulatorBridging { MelonDS.core.emulatorBridge }
 
     init() {
         self.screenRenderer = ScreenRenderer()
         Delta.register(MelonDS.core)
-        self.bridge = MelonDSEmulatorBridge.shared
-        self.bridge.isJITEnabled = false
-        self.bridge.systemType = .ds
+        MelonDSEmulatorBridge.shared.isJITEnabled = false
+        MelonDSEmulatorBridge.shared.systemType = .ds
     }
 
     static func registerCore() {
@@ -118,7 +118,7 @@ final class DSEmulator: ObservableObject {
         guard let core, core.state == .running else { return }
         DispatchQueue.global(qos: .userInitiated).async {
             _ = core.pause()
-            MelonDSEmulatorBridge.shared.resetInputs()
+            MelonDS.core.emulatorBridge.resetInputs()
             DispatchQueue.main.async { self.status = .paused }
         }
     }
@@ -137,7 +137,7 @@ final class DSEmulator: ObservableObject {
             self.core = nil
             DispatchQueue.global(qos: .userInitiated).async {
                 _ = c.stop()
-                MelonDSEmulatorBridge.shared.resetInputs()
+                MelonDS.core.emulatorBridge.resetInputs()
             }
         }
         status = .idle
