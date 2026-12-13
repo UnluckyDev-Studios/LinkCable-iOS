@@ -45,6 +45,7 @@ private struct LibraryView: View {
     @State private var gameToDelete: Game?
     @State private var showDeleteConfirm = false
     @State private var selectedGame: Game?
+    @State private var playGame: Game?
 
     var body: some View {
         NavigationStack {
@@ -112,8 +113,16 @@ private struct LibraryView: View {
                 }
             }
             .sheet(item: $selectedGame) { game in
-                GameDetailSheet(game: game)
-                    .environmentObject(store)
+                GameDetailSheet(game: game, onPlay: {
+                    selectedGame = nil
+                    playGame = game
+                })
+                .environmentObject(store)
+            }
+            .fullScreenCover(item: $playGame) { game in
+                NavigationStack {
+                    EmulatorView(fileURL: store.fileURL(for: game), title: game.title)
+                }
             }
         }
     }
@@ -213,6 +222,7 @@ private struct GameRow: View {
 
 private struct GameDetailSheet: View {
     let game: Game
+    var onPlay: (() -> Void)? = nil
     @EnvironmentObject private var store: GameLibraryStore
     @Environment(\.dismiss) private var dismiss
 
@@ -256,10 +266,22 @@ private struct GameDetailSheet: View {
                     .padding(.horizontal)
 
                     VStack(spacing: 12) {
-                        Text("Native Emulatoren sind noch nicht eingebaut. Für Multiplayer und Spielen über die offizielle Website:")
-                            .font(.footnote)
-                            .foregroundStyle(.secondary)
-                            .multilineTextAlignment(.center)
+                        if game.system == .nds {
+                            Button {
+                                dismiss()
+                                DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) {
+                                    onPlay?()
+                                }
+                            } label: {
+                                Label("Native starten (DS)", systemImage: "play.fill")
+                                    .font(.headline)
+                                    .frame(maxWidth: .infinity)
+                                    .padding(.vertical, 12)
+                                    .background(Color.cyan.opacity(0.35))
+                                    .clipShape(RoundedRectangle(cornerRadius: 12))
+                            }
+                            .buttonStyle(.plain)
+                        }
 
                         Button {
                             dismiss()
@@ -267,16 +289,18 @@ private struct GameDetailSheet: View {
                                 NotificationCenter.default.post(name: .switchToLinkTab, object: nil)
                             }
                         } label: {
-                            Label("Link-Tab öffnen", systemImage: "point.3.connected.trianglepath.dotted")
+                            Label("Link-Tab (Website)", systemImage: "point.3.connected.trianglepath.dotted")
                                 .font(.headline)
                                 .frame(maxWidth: .infinity)
                                 .padding(.vertical, 12)
-                                .background(Color.cyan.opacity(0.25))
+                                .background(Color.cyan.opacity(0.2))
                                 .clipShape(RoundedRectangle(cornerRadius: 12))
                         }
                         .buttonStyle(.plain)
 
-                        Text("GBA: mGBA (MPL-2.0) ist der geplante Core.\nDS: melonDS – deutlich aufwendiger.")
+                        Text(game.system == .nds
+                              ? "DS läuft über MelonDSDeltaCore (AGPL). Multiplayer weiter über den Link-Tab."
+                              : "GBA/GB: nativer Core folgt. Bis dahin Link-Tab oder externe Emulatoren.")
                             .font(.caption2)
                             .foregroundStyle(.secondary)
                             .multilineTextAlignment(.center)
