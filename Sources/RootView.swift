@@ -1,5 +1,6 @@
 import SwiftUI
 import UniformTypeIdentifiers
+import WebKit
 
 private enum AppTab: Hashable {
     case library, link, settings
@@ -40,6 +41,7 @@ private struct LibraryView: View {
     @State private var showingImporter = false
     @State private var gameToDelete: Game?
     @State private var showDeleteConfirm = false
+    @State private var selectedGame: Game?
 
     var body: some View {
         NavigationStack {
@@ -106,6 +108,10 @@ private struct LibraryView: View {
                     Text("„\(game.title)“ wird unwiderruflich gelöscht.")
                 }
             }
+            .sheet(item: $selectedGame) { game in
+                GameDetailSheet(game: game)
+                    .environmentObject(store)
+            }
         }
     }
 
@@ -141,16 +147,21 @@ private struct LibraryView: View {
     private var gameList: some View {
         List {
             ForEach(store.games) { game in
-                GameRow(game: game)
-                    .listRowBackground(Color(red: 0.06, green: 0.08, blue: 0.11))
-                    .swipeActions(edge: .trailing, allowsFullSwipe: true) {
-                        Button(role: .destructive) {
-                            gameToDelete = game
-                            showDeleteConfirm = true
-                        } label: {
-                            Label("Löschen", systemImage: "trash")
-                        }
+                Button {
+                    selectedGame = game
+                } label: {
+                    GameRow(game: game)
+                }
+                .buttonStyle(.plain)
+                .listRowBackground(Color(red: 0.06, green: 0.08, blue: 0.11))
+                .swipeActions(edge: .trailing, allowsFullSwipe: true) {
+                    Button(role: .destructive) {
+                        gameToDelete = game
+                        showDeleteConfirm = true
+                    } label: {
+                        Label("Löschen", systemImage: "trash")
                     }
+                }
             }
         }
         .listStyle(.plain)
@@ -176,6 +187,7 @@ private struct GameRow: View {
                 Text(game.title)
                     .font(.headline)
                     .lineLimit(1)
+                    .foregroundStyle(.primary)
                 Text(game.system.rawValue)
                     .font(.caption)
                     .foregroundStyle(.secondary)
@@ -185,18 +197,22 @@ private struct GameRow: View {
 
             Text(game.system.shortName)
                 .font(.caption.weight(.semibold))
+                .foregroundStyle(.cyan)
                 .padding(.horizontal, 8)
                 .padding(.vertical, 4)
                 .background(Color.cyan.opacity(0.2))
                 .clipShape(Capsule())
         }
         .padding(.vertical, 4)
+        .contentShape(Rectangle())
     }
 }
 
-// MARK: - Link Hub
+private struct GameDetailSheet: View {
+    let game: Game
+    @EnvironmentObject private var store: GameLibraryStore
+    @Environment(\.dismiss) private var dismiss
 
-private struct LinkHubView: View {
     var body: some View {
         NavigationStack {
             ZStack {
@@ -204,31 +220,202 @@ private struct LinkHubView: View {
                     .ignoresSafeArea()
 
                 VStack(spacing: 24) {
-                    Image(systemName: "point.3.connected.trianglepath.dotted")
-                        .font(.system(size: 52))
-                        .foregroundStyle(.cyan)
+                    ZStack {
+                        RoundedRectangle(cornerRadius: 16)
+                            .fill(Color.cyan.opacity(0.15))
+                            .frame(width: 88, height: 88)
+                        Image(systemName: game.system.iconName)
+                            .font(.system(size: 36))
+                            .foregroundStyle(.cyan)
+                    }
+                    .padding(.top, 12)
 
-                    Text("Link & Multiplayer")
-                        .font(.title2.bold())
+                    VStack(spacing: 6) {
+                        Text(game.title)
+                            .font(.title2.bold())
+                            .multilineTextAlignment(.center)
+                        Text(game.system.rawValue)
+                            .font(.subheadline)
+                            .foregroundStyle(.secondary)
+                    }
 
-                    Text("Hier werden später Räume, Freunde und Link-Cable-Sitzungen erscheinen.\n\nAktuell: Die native Emulator- und Protokoll-Anbindung ist noch in Arbeit. Bis dahin kannst du die offizielle Website nutzen.")
-                        .font(.subheadline)
+                    VStack(alignment: .leading, spacing: 10) {
+                        infoRow("Datei", game.fileName)
+                        infoRow("Importiert", game.importedAt.formatted(date: .abbreviated, time: .shortened))
+                        if let last = game.lastPlayedAt {
+                            infoRow("Zuletzt gespielt", last.formatted(date: .abbreviated, time: .shortened))
+                        }
+                    }
+                    .padding()
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .background(Color(red: 0.06, green: 0.08, blue: 0.11))
+                    .clipShape(RoundedRectangle(cornerRadius: 12))
+                    .padding(.horizontal)
+
+                    Text("Native Emulator-Kerne (DS / GBA) sind noch nicht integriert. Bis dahin kannst du über den Link-Tab die offizielle Website nutzen.")
+                        .font(.footnote)
                         .foregroundStyle(.secondary)
                         .multilineTextAlignment(.center)
                         .padding(.horizontal, 28)
 
-                    Link(destination: URL(string: "https://linkcable.app")!) {
-                        Label("linkcable.app öffnen", systemImage: "safari")
-                            .font(.headline)
-                            .padding(.horizontal, 20)
-                            .padding(.vertical, 12)
-                            .background(Color.cyan.opacity(0.2))
-                            .clipShape(RoundedRectangle(cornerRadius: 12))
-                    }
-                    .buttonStyle(.plain)
+                    Spacer()
                 }
             }
-            .navigationTitle("Link")
+            .navigationTitle("Spiel")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button("Fertig") { dismiss() }
+                }
+            }
+        }
+        .presentationDetents([.medium, .large])
+    }
+
+    private func infoRow(_ label: String, _ value: String) -> some View {
+        HStack {
+            Text(label)
+                .foregroundStyle(.secondary)
+            Spacer()
+            Text(value)
+                .lineLimit(1)
+        }
+        .font(.subheadline)
+    }
+}
+
+// MARK: - Link Hub (WebView)
+
+private struct LinkHubView: View {
+    @State private var isLoading = true
+    @State private var pageTitle = "LinkCable"
+    @State private var canGoBack = false
+    @State private var reloadToken = 0
+
+    var body: some View {
+        NavigationStack {
+            ZStack {
+                Color(red: 0.035, green: 0.045, blue: 0.065)
+                    .ignoresSafeArea()
+
+                LinkWebView(
+                    url: URL(string: "https://linkcable.app")!,
+                    isLoading: $isLoading,
+                    pageTitle: $pageTitle,
+                    canGoBack: $canGoBack,
+                    reloadToken: reloadToken
+                )
+                .ignoresSafeArea(edges: .bottom)
+
+                if isLoading {
+                    ProgressView()
+                        .scaleEffect(1.2)
+                        .tint(.cyan)
+                }
+            }
+            .navigationTitle(pageTitle)
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .topBarLeading) {
+                    Button {
+                        NotificationCenter.default.post(name: .linkWebGoBack, object: nil)
+                    } label: {
+                        Image(systemName: "chevron.backward")
+                    }
+                    .disabled(!canGoBack)
+                }
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button {
+                        reloadToken += 1
+                    } label: {
+                        Image(systemName: "arrow.clockwise")
+                    }
+                }
+            }
+        }
+    }
+}
+
+extension Notification.Name {
+    static let linkWebGoBack = Notification.Name("linkWebGoBack")
+}
+
+private struct LinkWebView: UIViewRepresentable {
+    let url: URL
+    @Binding var isLoading: Bool
+    @Binding var pageTitle: String
+    @Binding var canGoBack: Bool
+    var reloadToken: Int
+
+    func makeCoordinator() -> Coordinator {
+        Coordinator(self)
+    }
+
+    func makeUIView(context: Context) -> WKWebView {
+        let config = WKWebViewConfiguration()
+        config.allowsInlineMediaPlayback = true
+        config.mediaTypesRequiringUserActionForPlayback = []
+
+        let webView = WKWebView(frame: .zero, configuration: config)
+        webView.navigationDelegate = context.coordinator
+        webView.allowsBackForwardNavigationGestures = true
+        webView.isOpaque = false
+        webView.backgroundColor = UIColor(red: 0.035, green: 0.045, blue: 0.065, alpha: 1)
+        webView.scrollView.backgroundColor = webView.backgroundColor
+
+        context.coordinator.webView = webView
+
+        NotificationCenter.default.addObserver(
+            context.coordinator,
+            selector: #selector(Coordinator.handleGoBack),
+            name: .linkWebGoBack,
+            object: nil
+        )
+
+        webView.load(URLRequest(url: url))
+        return webView
+    }
+
+    func updateUIView(_ webView: WKWebView, context: Context) {
+        if context.coordinator.lastReloadToken != reloadToken {
+            context.coordinator.lastReloadToken = reloadToken
+            webView.reload()
+        }
+    }
+
+    static func dismantleUIView(_ uiView: WKWebView, coordinator: Coordinator) {
+        NotificationCenter.default.removeObserver(coordinator)
+    }
+
+    final class Coordinator: NSObject, WKNavigationDelegate {
+        var parent: LinkWebView
+        weak var webView: WKWebView?
+        var lastReloadToken: Int = 0
+
+        init(_ parent: LinkWebView) {
+            self.parent = parent
+        }
+
+        @objc func handleGoBack() {
+            webView?.goBack()
+        }
+
+        func webView(_ webView: WKWebView, didStartProvisionalNavigation navigation: WKNavigation!) {
+            parent.isLoading = true
+        }
+
+        func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+            parent.isLoading = false
+            parent.pageTitle = webView.title?.isEmpty == false ? (webView.title ?? "LinkCable") : "LinkCable"
+            parent.canGoBack = webView.canGoBack
+        }
+
+        func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {
+            parent.isLoading = false
+        }
+
+        func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
+            parent.isLoading = false
         }
     }
 }
@@ -249,7 +436,7 @@ private struct SettingsScreen: View {
                         HStack {
                             Text("Version")
                             Spacer()
-                            Text("0.2.0")
+                            Text("0.3.0")
                                 .foregroundStyle(.secondary)
                         }
                         HStack {
@@ -263,7 +450,7 @@ private struct SettingsScreen: View {
                     }
 
                     Section {
-                        Text("ROMs und Spielstände bleiben lokal auf dem Gerät. Es werden keine ROM-Dateien hochgeladen.")
+                        Text("ROMs und Spielstände bleiben lokal auf dem Gerät. Die Website im Link-Tab läuft in einer isolierten WebView.")
                             .font(.footnote)
                             .foregroundStyle(.secondary)
                     } header: {
@@ -271,7 +458,7 @@ private struct SettingsScreen: View {
                     }
 
                     Section {
-                        Text("DS- und GBA-Emulator-Kerne sowie das LinkCable-Protokoll sind noch nicht integriert. Die aktuelle Version bietet die native Hülle und die lokale Spielebibliothek.")
+                        Text("Native DS- und GBA-Emulatoren sind noch nicht integriert. Der Link-Tab öffnet die offizielle LinkCable-Website, damit Räume und Multiplayer schon jetzt nutzbar sind.")
                             .font(.footnote)
                             .foregroundStyle(.secondary)
                     } header: {
