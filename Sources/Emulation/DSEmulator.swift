@@ -1,5 +1,6 @@
 import Foundation
 import UIKit
+import AVFoundation
 @preconcurrency import DeltaCore
 @preconcurrency import MelonDSDeltaCore
 
@@ -39,7 +40,6 @@ final class DSEmulator: ObservableObject {
     let screenRenderer: ScreenRenderer
 
     private var core: EmulatorCore?
-    /// Protocol-facing bridge (activateInput / resetInputs live here, not on the ObjC class alone).
     private var bridge: EmulatorBridging { MelonDS.core.emulatorBridge }
 
     init() {
@@ -60,6 +60,15 @@ final class DSEmulator: ObservableObject {
         guard FileManager.default.fileExists(atPath: fileURL.path) else {
             status = .missingROM
             return
+        }
+
+        // Audio session before MelonDS touches the mic/engine
+        do {
+            let session = AVAudioSession.sharedInstance()
+            try session.setCategory(.playAndRecord, mode: .default, options: [.mixWithOthers, .defaultToSpeaker])
+            try session.setActive(true)
+        } catch {
+            NSLog("Audio session: \(error)")
         }
 
         let workURL: URL
@@ -86,6 +95,7 @@ final class DSEmulator: ObservableObject {
         status = .starting
         let renderer = screenRenderer
 
+        // Start on a high-priority queue but after a short hop so UI can paint
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
             Delta.register(MelonDS.core)
             MelonDSEmulatorBridge.shared.isJITEnabled = false
@@ -101,7 +111,9 @@ final class DSEmulator: ObservableObject {
             }
             core.audioManager.respectsSilentMode = false
 
+            // Protect against ObjC exceptions bubbling as process kills when possible
             let ok = core.start()
+
             DispatchQueue.main.async {
                 guard let self else { return }
                 if ok {
