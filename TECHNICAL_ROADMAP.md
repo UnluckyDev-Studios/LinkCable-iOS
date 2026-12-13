@@ -1,43 +1,47 @@
 # Technical Roadmap – LinkCable iOS
 
-## Bereits umgesetzt (0.2.0)
+## Bereits umgesetzt
 
-- SwiftUI-Tab-Shell (Bibliothek, Link, Einstellungen)
-- Multi-File Document Picker für `.nds` / `.gba` / `.gbc` / `.gb`
-- Lokale ROM-Kopie, kollisionssichere Dateinamen, JSON-Metadaten
-- Swipe-to-Delete
-- project.yml (XcodeGen) mit korrektem `Sources/`-Pfad
-- GitHub Actions: unsigned IPA-Build auf macos-14
+### 0.2.0
+- SwiftUI-Tab-Shell, lokale Spielebibliothek, ROM-Import
+- project.yml + GitHub Actions (unsigned IPA)
 
-## Nächste Stufen
+### 0.3.0
+- Link-Tab: eingebettete WKWebView von https://linkcable.app
+- Spiel-Detailblatt in der Bibliothek
 
-### 1. Stabilität & Build
-- [x] Projektstruktur korrigieren
-- [x] Cloud-Build-Workflow
-- [ ] Ersten erfolgreichen unsigned IPA-Build verifizieren
-- [ ] Signing-Workflow für SideStore dokumentieren (Apple-ID, Zertifikat)
+## Emulator-Recherche (Stand 2026-12-13)
 
-### 2. Emulator-Kerne
-- Android nutzt DeSmuME (DS) und mGBA (GBA). Die `.so`-Dateien sind unbrauchbar für iOS.
-- Prüfen, ob offizielle/community iOS-Ports oder buildbare Sources existieren.
-- Falls ja: arm64-Build, Swift-Bridging, Frame-/Audio-/Input-Adapter.
-- Falls nein: ehrliche Alternative (z. B. WebView der Website + native Hülle) dokumentieren.
-- Performance-Test auf iPhone 16 / aktuelle iOS-Version. DS ohne JIT ist kritisch.
+### GBA / GB / GBC
+| Core | Lizenz | iOS-Stand | Eignung für uns |
+|------|--------|-----------|-----------------|
+| **mGBA** | MPL-2.0 | Kein offizielles iOS-App-Binary; Core ist portierbar (CMake, Metal laut Dev-Docs). Wird in anderen Apps (z. B. Retropa) genutzt. | Beste technische Wahl. Core aus Source bauen + Swift-Bridge nötig. |
+| VBA-M | GPL | In Delta als GBA-Core | GPL-Infektion der gesamten App; für private Nutzung ok, aber Copyleft streng. |
+| Provenance Core-VisualBoyAdvance | diverse | Open Source Frontend | Schwer als isolierte Library zu übernehmen. |
 
-### 3. Spielstände & UX
-- Save-States und Battery-Saves
-- Optional ZIP-Entpacken
-- Artwork / bessere Metadaten (später)
+### Nintendo DS
+| Core | Lizenz | iOS-Stand | Eignung |
+|------|--------|-----------|---------|
+| **melonDS** | GPLv3 | Läuft in Delta (MelonDSDeltaCore); experimentelle Forks existieren | Performance ohne JIT auf iOS anspruchsvoll; Integration sehr aufwendig. |
+| DeSmuME | GPLv2 | Alter Port nds4ios (veraltet) | Nicht empfohlen. |
+| LinkCable Android | DeSmuME + eigene Patches | Nur Android `.so` | Nicht übertragbar. |
 
-### 4. LinkCable / Multiplayer
-- Protokoll und Backend von LinkCable sind nicht öffentlich dokumentiert.
-- Reverse-Engineering oder offizielle Kooperation nötig.
-- Bis dahin: Link-Tab verweist auf https://linkcable.app
+### Fazit
+- **Kein fertiges „Drop-in“ XCFramework** für mGBA/melonDS, das wir ohne Mac und ohne längere CI-Arbeit einbinden können.
+- Vollständige Integration bedeutet: Core als Submodule, iOS-Toolchain in Actions, Audio/Video/Input-Adapter, Save-States, Touch-Controls.
+- Das ist ein **Mehrwochen-Projekt**, kein einzelner Build-Schritt.
+- Bis dahin: Website im Link-Tab ist der funktionierende Multiplayer-Weg; die Bibliothek speichert ROMs für später.
 
-### 5. Grenzen (ehrlich)
-- Kein Mac vorhanden → alles über Cloud-Build + SideStore.
-- Kostenlose GitHub-macOS-Runner sind limitiert; große C++-Emulator-Builds können fehlschlagen oder sehr lange dauern.
-- Vollständige 1:1-Nachbildung der Android-App inkl. Netplay ist ein großes Projekt, kein Wochenend-Task.
+## Nächste Stufen (priorisiert)
 
-## Evidenz-Grenze
-JNI-Namen aus der APK zeigen nur Einstiegspunkte. Sie beweisen weder den genauen Core-Stand, die Lizenz noch die iOS-Kompatibilität. In diesem Starter sind **keine** Emulator-Kerne enthalten.
+1. [x] Recherche dokumentieren
+2. [ ] UX: „Spielen“-Hinweis + schneller Sprung zum Link-Tab
+3. [ ] Optional: EmulatorBridge-Protokoll + Platzhalter-GBA-View (ohne Core)
+4. [ ] mGBA als Git-Submodule + erster CMake-iOS-Versuch in Actions (separater Job, darf failen)
+5. [ ] Swift-Bridge + Frame-Callback, wenn der Core-Build stabil ist
+6. [ ] Touch-Controls, Saves, dann DS
+
+## Grenzen (ehrlich)
+- Nur iPhone + SideStore + kostenlose macOS-Minutes → Debugging von C++-Cores ist mühsam.
+- LinkCable-Serverprotokoll ist nicht öffentlich; echte Kompatibilität mit dem Android-Netplay braucht Reverse Engineering oder Kooperation.
+- Private Nutzung: GPL/MPL-Cores sind erlaubt, Source der eigenen Änderungen muss bei Verbreitung offengelegt werden (MPL file-based, GPL stärker).
