@@ -4,44 +4,39 @@ import MetalKit
 struct EmulatorView: View {
     let fileURL: URL
     let title: String
-    @State private var emulator = DSEmulator()
+    @StateObject private var emulator = DSEmulator()
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
         ZStack {
             Color.black.ignoresSafeArea()
+
             VStack(spacing: 8) {
-                ScreenView(renderer: emulator.screenRenderer, screenIndex: 0)
+                ScreenRepresentable(renderer: emulator.screenRenderer, screenIndex: 0)
                     .aspectRatio(256 / 192, contentMode: .fit)
                     .frame(maxWidth: .infinity)
 
-                ScreenView(renderer: emulator.screenRenderer, screenIndex: 1)
-                    .aspectRatio(256 / 192, contentMode: .fit)
-                    .frame(maxWidth: .infinity)
-                    .gesture(
-                        DragGesture(minimumDistance: 0)
-                            .onChanged { value in
-                                let size = CGSize(width: 256, height: 192)
-                                // Approximate; GeometryReader would be better in a full skin
-                                let p = value.location
-                                emulator.touch(at: CGPoint(
-                                    x: min(max(p.x / max(UIScreen.main.bounds.width * 0.9, 1), 0), 1),
-                                    y: min(max(p.y / 200, 0), 1)
-                                ))
-                            }
-                            .onEnded { _ in emulator.releaseTouch() }
-                    )
+                GeometryReader { geo in
+                    ScreenRepresentable(renderer: emulator.screenRenderer, screenIndex: 1)
+                        .frame(width: geo.size.width, height: geo.size.height)
+                        .gesture(
+                            DragGesture(minimumDistance: 0)
+                                .onChanged { value in
+                                    let x = value.location.x / max(geo.size.width, 1)
+                                    let y = value.location.y / max(geo.size.height, 1)
+                                    emulator.touch(at: CGPoint(x: x, y: y))
+                                }
+                                .onEnded { _ in emulator.releaseTouch() }
+                        )
+                }
+                .aspectRatio(256 / 192, contentMode: .fit)
+                .frame(maxWidth: .infinity)
 
                 controls
             }
             .padding(.vertical, 8)
 
-            if case .failed(let msg) = emulator.status {
-                Text(msg).foregroundStyle(.red).padding()
-            }
-            if emulator.status == .missingROM {
-                Text("ROM nicht gefunden").foregroundStyle(.red)
-            }
+            statusOverlay
         }
         .navigationTitle(title)
         .navigationBarTitleDisplayMode(.inline)
@@ -57,11 +52,51 @@ struct EmulatorView: View {
                     if emulator.status == .paused { emulator.resume() }
                     else if emulator.status == .running { emulator.pause() }
                 }
+                .disabled(emulator.status != .running && emulator.status != .paused)
             }
         }
-        .onAppear { emulator.start(fileURL: fileURL) }
+        .onAppear {
+            // Give the sheet a moment to finish presentation before blocking start()
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
+                emulator.start(fileURL: fileURL)
+            }
+        }
         .onDisappear { emulator.stop() }
         .statusBarHidden(true)
+    }
+
+    @ViewBuilder
+    private var statusOverlay: some View {
+        switch emulator.status {
+        case .starting, .idle:
+            ProgressView("Starte Emulator…")
+                .padding()
+                .background(.ultraThinMaterial)
+                .clipShape(RoundedRectangle(cornerRadius: 12))
+        case .failed(let msg):
+            VStack(spacing: 12) {
+                Text("Start fehlgeschlagen")
+                    .font(.headline)
+                Text(msg)
+                    .font(.footnote)
+                    .multilineTextAlignment(.center)
+                Button("Schließen") {
+                    emulator.stop()
+                    dismiss()
+                }
+            }
+            .padding()
+            .background(.ultraThinMaterial)
+            .clipShape(RoundedRectangle(cornerRadius: 12))
+            .padding()
+        case .missingROM:
+            Text("ROM-Datei nicht gefunden")
+                .padding()
+                .background(.ultraThinMaterial)
+                .clipShape(RoundedRectangle(cornerRadius: 12))
+        default:
+            EmptyView()
+        }
     }
 
     private var controls: some View {
@@ -116,15 +151,22 @@ struct EmulatorView: View {
     }
 }
 
-private struct ScreenView: UIViewRepresentable {
+private struct ScreenRepresentable: UIViewRepresentable {
     let renderer: ScreenRenderer
     let screenIndex: Float
 
-    func makeUIView(context: Context) -> ScreenMTKView {
-        ScreenMTKView(renderer: renderer, screenIndex: screenIndex)
+    func makeUIView(context: Context) -> UIView {
+        guard renderer.isReady else {
+            let fallback = UIView()
+            fallback.backgroundColor = .black
+            return fallback
+        }
+        return ScreenMTKView(renderer: renderer, screenIndex: screenIndex)
     }
 
-    func updateUIView(_ uiView: ScreenMTKView, context: Context) {
-        uiView.screenIndex = screenIndex
+    func updateUIView(_ uiView: UIView, context: Context) {
+        if let view = uiView as? ScreenMTKView {
+            view.screenIndex = screenIndex
+        }
     }
 }
