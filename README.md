@@ -1,29 +1,51 @@
 # LinkCable iOS
 
-Native SwiftUI-App (iPhone) als Grundlage für eine iOS-Umsetzung von [LinkCable](https://linkcable.app).
+Open-source native SwiftUI app (iPhone) as a foundation for an iOS version of [LinkCable](https://linkcable.app).
 
-## Aktueller Stand (0.3.0)
+**License: [AGPL-3.0](LICENSE)**
 
-- Dunkle native Oberfläche mit Tabs: **Spiele**, **Link**, **Einstellungen**
-- Spielebibliothek mit Import von `.nds`, `.gba`, `.gbc`, `.gb`
-- Dateien werden lokal in Documents/ROMs gespeichert
-- Swipe-to-Delete, Spiel-Detailblatt
-- **Link-Tab**: eingebettete WebView von https://linkcable.app (Räume, Freunde, Multiplayer über die Website)
-- GitHub Actions Workflow für **unsigned IPA**
+## Current status (0.3.1)
 
-Noch **nicht** enthalten:
+- Dark native UI with tabs: **Games**, **Link**, **Settings**
+- Local game library with import of `.nds`, `.gba`, `.gbc`, `.gb`
+- Files stored in the app Documents/ROMs folder
+- Swipe-to-delete, game detail sheet
+- **Link tab**: embedded WebView of https://linkcable.app (rooms, friends, multiplayer via the website)
+- GitHub Actions workflow for **unsigned IPA** (SideStore)
 
-- Native DS- / GBA-Emulator-Kerne
-- Spielstände / Save States
-- ZIP-Import
+Not yet included:
 
-## Cloud-Build
+- Native DS / GBA emulator cores
+- Save states
+- ZIP import
+- Native LinkCable protocol (uses website for now)
+
+## License
+
+This project is licensed under the **GNU Affero General Public License v3.0** (AGPL-3.0).
+
+That choice aligns with a possible future integration of [Delta](https://github.com/rileytestut/Delta) / [MelonDSDeltaCore](https://github.com/rileytestut/MelonDSDeltaCore) (also AGPL). If those components are integrated, the whole app stays under AGPL; source must be available to anyone who receives a binary or uses the software over a network.
+
+Third-party code keeps its own terms (e.g. mGBA is MPL-2.0, melonDS is GPLv3). See `TECHNICAL_ROADMAP.md`.
+
+## Cloud build
 
 1. **Actions** → **Build unsigned iOS app** → **Run workflow**
-2. Artifact `LinkCable-unsigned-ipa` herunterladen
-3. Mit SideStore signieren und installieren
+2. Download artifact `LinkCable-unsigned-ipa`
+3. Sign with SideStore and install
 
-## Wichtige Hinweise
+## Project layout
 
-- Android-`.so`-Bibliotheken funktionieren **nicht** auf iOS.
-- ROMs, BIOS, Zertifikate und die originale APK **niemals** committen.
+```
+Sources/           SwiftUI app
+project.yml        XcodeGen
+.github/workflows  unsigned IPA build
+LICENSE            AGPL-3.0
+TECHNICAL_ROADMAP.md
+```
+
+## Contributing / private use
+
+Private use and modification are allowed under AGPL. If you distribute the app (including sideloaded IPAs) or run a modified version as a network service, you must provide the corresponding source under AGPL-3.0.
+
+Never commit ROMs, BIOS files, signing certificates, or the original Android APK.
