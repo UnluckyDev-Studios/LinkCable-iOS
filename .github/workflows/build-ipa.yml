@@ -11,23 +11,38 @@ on:
 
 jobs:
   build:
-    runs-on: macos-14
-    timeout-minutes: 30
+    runs-on: macos-latest
+    timeout-minutes: 45
 
     steps:
       - name: Checkout
         uses: actions/checkout@v4
 
+      - name: Show environment
+        run: |
+          sw_vers
+          xcodebuild -version || true
+          ls /Applications/ | grep -i xcode || true
+
       - name: Select Xcode
-        run: sudo xcode-select -s /Applications/Xcode_16.app/Contents/Developer || sudo xcode-select -s /Applications/Xcode.app/Contents/Developer
+        run: |
+          if [ -d /Applications/Xcode_16.app ]; then
+            sudo xcode-select -s /Applications/Xcode_16.app/Contents/Developer
+          elif [ -d /Applications/Xcode.app ]; then
+            sudo xcode-select -s /Applications/Xcode.app/Contents/Developer
+          fi
+          xcodebuild -version
 
       - name: Install XcodeGen
         run: |
-          brew install xcodegen || true
-          which xcodegen
+          brew install xcodegen
+          xcodegen --version
 
       - name: Generate Xcode project
         run: xcodegen generate
+
+      - name: List schemes
+        run: xcodebuild -list -project LinkCable.xcodeproj
 
       - name: Build (unsigned)
         run: |
@@ -48,11 +63,11 @@ jobs:
           set -euo pipefail
           APP_PATH=$(find build -name "LinkCable.app" -type d | head -1)
           if [ -z "$APP_PATH" ]; then
-            echo "LinkCable.app nicht gefunden"
+            echo "LinkCable.app not found"
             find build -type d -name "*.app" || true
             exit 1
           fi
-          echo "Found app: $APP_PATH"
+          echo "Found: $APP_PATH"
           mkdir -p Payload
           cp -R "$APP_PATH" Payload/
           zip -r LinkCable-unsigned.ipa Payload
